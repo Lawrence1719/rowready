@@ -20,7 +20,9 @@ export const MAX_CELL_CHARACTERS = 100_000;
 export function detectDelimiter(text: string): Delimiter {
   let quoted = false;
   const counts: Record<Delimiter, number> = { ',': 0, ';': 0, '\t': 0 };
-  for (let i = 0; i < text.length; i++) {
+  // Match parseCSV: blank physical lines before the header are not records.
+  const start = text.match(/^\uFEFF?[\r\n]*/)![0].length;
+  for (let i = start; i < text.length; i++) {
     const character = text[i];
     if (character === '"') {
       if (quoted && text[i + 1] === '"') i++;
@@ -382,17 +384,19 @@ export interface SerializedCsv {
 
 export function serializeCSV(data: Pick<CsvDataset, 'headers' | 'rows'>, safe = true): SerializedCsv {
   let protectedCells = 0;
-  function cell(value: string): string {
+  function cell(value: string, header = false): string {
     let text = String(value);
     if (safe && isFormula(text)) {
       text = "'" + text;
       protectedCells++;
     }
     // Quote empty cells so a one-column empty record survives re-import.
-    return text === '' || /[",\r\n]/.test(text) ? '"' + text.replaceAll('"', '""') + '"' : text;
+    // Protect alternate delimiters in headers from auto-detection on re-import.
+    const quote = text === '' || /[",\r\n]/.test(text) || (header && /[;\t]/.test(text));
+    return quote ? '"' + text.replaceAll('"', '""') + '"' : text;
   }
   const text = [data.headers, ...data.rows.map((row) => row.cells)]
-    .map((row) => row.map(cell).join(','))
+    .map((row, index) => row.map(value => cell(value, index === 0)).join(','))
     .join('\r\n') + '\r\n';
   return { text, protectedCells };
 }
