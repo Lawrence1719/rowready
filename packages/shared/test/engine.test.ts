@@ -163,3 +163,20 @@ test('general duplicate review compares complete exact rows and never coerces va
   assert.deepEqual(trimmed.removed.map(row => row.id), [2, 6]);
   assert.deepEqual(trimmed.data.rows.map(row => row.id), [1, 3, 4, 5]);
 });
+test('exported column names cannot change the detected delimiter on re-import', () => {
+  for (const header of ['Size;Color', 'Name\tTitle', 'A;B;C', 'A\tB\tC']) {
+    for (const suffix of ['', ',count']) {
+      const data = parseCSV(`"${header}"${suffix}\nblue${suffix ? ',2' : ''}`);
+      const imported = parseCSV(serializeCSV(data).text);
+      assert.deepEqual(imported.headers, data.headers);
+      assert.deepEqual(imported.rows, data.rows);
+    }
+  }
+});
+test('delimiter detection skips empty lines like the record parser', () => {
+  for (const separator of [';', '\t']) {
+    const data = parseCSV(`\uFEFF\r\n\nItem${separator}Qty\nBook${separator}2`);
+    assert.deepEqual(data.headers, ['Item', 'Qty']);
+    assert.deepEqual(data.rows[0].cells, ['Book', '2']);
+  }
+});
